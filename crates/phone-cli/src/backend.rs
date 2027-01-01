@@ -5565,6 +5565,28 @@ pub(crate) fn map_ios_driver_error(default_code: &'static str, msg: String) -> C
     }
 }
 
+/// Lists what sits beside each same-name match. Gives `--index` values and not refs, because a
+/// failed selector lookup does not keep the screen it read.
+fn ambiguous_match_hint(contexts: &[Option<String>]) -> Option<String> {
+    const MAX_LISTED: usize = 10;
+    if contexts.iter().all(Option::is_none) {
+        return None;
+    }
+    let mut listed: Vec<String> = contexts
+        .iter()
+        .take(MAX_LISTED)
+        .enumerate()
+        .map(|(index, context)| match context {
+            Some(text) => format!("--index {index} is beside {text:?}"),
+            None => format!("--index {index} has no text of its own"),
+        })
+        .collect();
+    if contexts.len() > MAX_LISTED {
+        listed.push(format!("{} more", contexts.len() - MAX_LISTED));
+    }
+    Some(listed.join("; "))
+}
+
 /// Maps an [`InteractError`] into a structured [`CliError`], preserving `stale_ref` fresh screens.
 #[must_use]
 pub fn map_interact_error(err: InteractError) -> CliError {
@@ -5573,10 +5595,22 @@ pub fn map_interact_error(err: InteractError) -> CliError {
         InteractError::InvalidRef(msg) => CliError::bad_request("invalid_ref", msg),
         InteractError::InvalidTarget(msg) => CliError::bad_request("bad_request", msg),
         InteractError::NotFound(msg) => CliError::runtime("not_found", msg),
-        InteractError::AmbiguousMatch { selector, count } => CliError::bad_request(
-            "ambiguous_match",
-            format!("{selector} matched {count} elements; pass --index <n> or use a snapshot ref"),
-        ),
+        InteractError::AmbiguousMatch {
+            selector,
+            count,
+            contexts,
+        } => {
+            let err = CliError::bad_request(
+                "ambiguous_match",
+                format!(
+                    "{selector} matched {count} elements; pass --index <n> or use a snapshot ref"
+                ),
+            );
+            match ambiguous_match_hint(&contexts) {
+                Some(hint) => err.with_hint(hint),
+                None => err,
+            }
+        }
         InteractError::InvalidFrame(msg) => CliError::runtime("invalid_frame", msg),
         InteractError::Unsupported(msg) => CliError::bad_request("unsupported", msg),
         InteractError::Driver(msg) => map_ios_driver_error("driver_error", msg),

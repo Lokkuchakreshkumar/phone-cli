@@ -24175,6 +24175,29 @@ fn parses_macos_platform_aliases_doctor_long_tap_and_mcp_validation() {
 }
 
 #[test]
+fn ambiguous_match_hint_lists_row_text_by_index() {
+    let map = |contexts: Vec<Option<String>>| {
+        map_interact_error(lusor_drivers::interact::InteractError::AmbiguousMatch {
+            selector: "text=\"Add\"".to_string(),
+            count: contexts.len(),
+            contexts,
+        })
+    };
+    let err = map(vec![Some("Rice 1 kg, Rs 199".to_string()), None]);
+    assert_eq!(err.code, "ambiguous_match");
+    assert_eq!(
+        err.hint.as_deref(),
+        Some("--index 0 is beside \"Rice 1 kg, Rs 199\"; --index 1 has no text of its own")
+    );
+    assert_eq!(map(vec![None, None]).hint, None);
+
+    let many = map(vec![Some("Row".to_string()); 12]).hint.expect("hint");
+    assert!(many.contains("--index 9 is beside"));
+    assert!(!many.contains("--index 10"));
+    assert!(many.ends_with("; 2 more"));
+}
+
+#[test]
 #[allow(clippy::too_many_lines)]
 fn macos_doctor_and_snapshot_json_parse_into_generational_refs_and_interactive_filter() {
     use crate::backend::{DeviceOs, UnifiedDevice};
